@@ -43,12 +43,12 @@ def load_session(mcap_path: Path, session_id: str) -> RecordedSession:
             raise ValueError(f"{mcap_path}: not indexed; regenerate the fixture")
         topics = [
             {"id": f"t{ch.topic}", "name": ch.topic, "msgType": "", "pubCount": 1, "subCount": 1,
-             "channelId": ch.id, "qm": ch.message_encoding}
+             "channelId": ch.id, "schemaId": ch.schema_id, "qm": ch.message_encoding}
             for ch in summary.channels.values()
         ]
         profiles = {sch.id: sch for sch in summary.schemas.values()}
         for t in topics:
-            sch = profiles.get(t["channelId"])
+            sch = profiles.get(t.pop("schemaId"))
             if sch:
                 t["msgType"] = sch.name
         return RecordedSession(

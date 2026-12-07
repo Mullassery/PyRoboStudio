@@ -9,7 +9,9 @@ from pathlib import Path
 
 import pyarrow.parquet as pq
 
-INFO_REQUIRED = ["codebase_version", "robot_type", "fps", "total_episodes", "total_frames", "features"]
+# robot_type is optional in LeRobot v3.0 (null for many hub datasets and for
+# PyRoboFrames conversions before 0.x); summary() reports it when present.
+INFO_REQUIRED = ["codebase_version", "fps", "total_episodes", "total_frames", "features"]
 
 
 class DatasetError(ValueError):
@@ -112,4 +114,9 @@ class LeRobotAdapter:
             p = self.root / name
             if p.exists():
                 versions[name] = json.loads(p.read_text())
+        # ecosystem provenance-v1 block written by PyRoboFrames' roboreco
+        # converter (scenario_id, seed, producer, data_origin, sim_config)
+        sync = self.info.get("dataset_provenance_sync")
+        if sync:
+            versions["dataset_provenance_sync"] = sync
         return versions
