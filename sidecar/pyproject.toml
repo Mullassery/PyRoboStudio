@@ -1,6 +1,6 @@
 [project]
 name = "pyrobostudio-sidecar"
-version = "0.1.0"
+version = "0.1.1"
 description = "PyRoboStudio data sidecar: recorded-session serving, capabilities, mission/time APIs"
 authors = [
     { name = "Georgi Mullassery", email = "mullassery@gmail.com" }
