@@ -10,7 +10,8 @@ from pathlib import Path
 import foxglove
 from mcap.reader import make_reader
 
-FIXTURES = Path(__file__).resolve().parent.parent.parent / "fixtures"
+from pyrobostudio_sidecar.paths import FIXTURES
+
 PORT = 9887
 
 

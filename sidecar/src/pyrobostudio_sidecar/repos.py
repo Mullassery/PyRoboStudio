@@ -1,6 +1,6 @@
 """Phase 4 repo adapters: FastAPI router exposing read-only summaries per repo store.
 
-All mounts are fixture-backed (sidecar/fixtures) and read-only. Missing
+All mounts are fixture-backed (pyrobostudio_sidecar/fixtures) and read-only. Missing
 adapters degrade independently per the master-prompt rule that an optional
 integration must not break the core app.
 
@@ -10,27 +10,28 @@ sqlite3 connection across threads corrupts cursor state under concurrency
 (found by the Phase 6 benchmark: intermittent 500s at 8-way concurrency).
 """
 import sqlite3
+from collections.abc import Callable
 from contextlib import closing
-from pathlib import Path
-from typing import Any, Callable
+from typing import Any
 
 from fastapi import APIRouter, HTTPException
 
 from pyrobostudio_sidecar.lerobot import DatasetError, LeRobotAdapter
 from pyrobostudio_sidecar.networkintel import (
     NetworkIntelError,
-    devices,
     findings,
     open_ro,
     sessions,
     topology,
 )
+from pyrobostudio_sidecar.paths import FIXTURES as ROOT_FIX
 from pyrobostudio_sidecar.ros2bag import Ros2BagAdapter
-from pyrobostudio_sidecar.syncfleet import SyncFleetError, open_ro as sf_open, status
-from pyrobostudio_sidecar.vision_tracks import load_tracks, summarize as tr_summarize
-from pyrobostudio_sidecar.worldsim import load_world, summarize as w_summarize
-
-ROOT_FIX = Path(__file__).resolve().parent.parent.parent / "fixtures"
+from pyrobostudio_sidecar.syncfleet import SyncFleetError, status
+from pyrobostudio_sidecar.syncfleet import open_ro as sf_open
+from pyrobostudio_sidecar.vision_tracks import load_tracks
+from pyrobostudio_sidecar.vision_tracks import summarize as tr_summarize
+from pyrobostudio_sidecar.worldsim import load_world
+from pyrobostudio_sidecar.worldsim import summarize as w_summarize
 
 MOUNT_ERRORS = (
     FileNotFoundError,

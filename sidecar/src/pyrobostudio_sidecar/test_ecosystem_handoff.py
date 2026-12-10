@@ -11,9 +11,10 @@ from pathlib import Path
 
 from pyrobostudio_sidecar import recorded
 from pyrobostudio_sidecar.lerobot import LeRobotAdapter
+from pyrobostudio_sidecar.paths import FIXTURES
 from pyrobostudio_sidecar.test_lerobot import write_minimal_dataset
 
-FIXTURE = Path(__file__).resolve().parents[2] / "fixtures" / "roboreco" / "handoff_two_robots.mcap"
+FIXTURE = FIXTURES / "roboreco" / "handoff_two_robots.mcap"
 
 PROV = {
     "schema_version": "provenance-v1",

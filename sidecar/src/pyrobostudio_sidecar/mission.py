@@ -2,7 +2,7 @@
 
 A versioned mission.json joins PyRobo* artifacts (bags, tracks, world specs,
 fleet stores) under one mission/run identity with real sha256 hashes and a
-shared time base. Read-only; served from sidecar/fixtures.
+shared time base. Read-only; served from the packaged fixtures (pyrobostudio_sidecar/fixtures).
 """
 import hashlib
 import json

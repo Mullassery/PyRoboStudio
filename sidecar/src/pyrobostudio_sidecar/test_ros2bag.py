@@ -9,7 +9,6 @@ import pytest
 
 from pyrobostudio_sidecar.ros2bag import Ros2BagAdapter, write_db3_fixture
 
-FIXTURES = Path(__file__).resolve().parent.parent.parent / "fixtures"
 PYROBOREPLAY_BAG = Path(__file__).resolve().parents[4] / "pyroboreplay" / "tests" / "fixtures" / "ros2_cdr_fixture.db3"
 
 

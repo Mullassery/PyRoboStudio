@@ -36,14 +36,13 @@ The sidecar is published on PyPI as
 [`pyrobostudio-sidecar`](https://pypi.org/project/pyrobostudio-sidecar/):
 
 ```sh
-# sidecar — install from PyPI, then generate fixtures and serve 127.0.0.1:8787
+# sidecar — install from PyPI and serve 127.0.0.1:8787 (sample data is bundled)
 pip install pyrobostudio-sidecar
-python -m pyrobostudio_sidecar.make_fixture
-pyrobostudio-sidecar
+pyrobostudio-sidecar                      # --host/--port, --fixtures DIR, --help
 # or, from a checkout:
 cd sidecar
 uv sync
-uv run python -m pyrobostudio_sidecar.make_fixture   # regenerates fixtures
+uv run python -m pyrobostudio_sidecar.make_fixture   # regenerates src/pyrobostudio_sidecar/fixtures
 uv run uvicorn pyrobostudio_sidecar.server:app --port 8787
 
 # frontend (Node 20+)

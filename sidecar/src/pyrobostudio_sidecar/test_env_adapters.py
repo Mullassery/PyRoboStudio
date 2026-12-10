@@ -15,8 +15,10 @@ from pyrobostudio_sidecar.networkintel import (
 )
 from pyrobostudio_sidecar.syncfleet import (
     SyncFleetError,
-    open_ro as sf_open,
     status,
+)
+from pyrobostudio_sidecar.syncfleet import (
+    open_ro as sf_open,
 )
 
 

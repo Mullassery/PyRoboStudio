@@ -8,9 +8,8 @@ from pathlib import Path
 from fastapi.testclient import TestClient
 
 from pyrobostudio_sidecar.networkintel import open_ro
+from pyrobostudio_sidecar.paths import FIXTURES
 from pyrobostudio_sidecar.server import create_app
-
-FIXTURES = Path(__file__).resolve().parent.parent.parent / "fixtures"
 
 
 def client() -> TestClient:
@@ -56,7 +55,7 @@ def test_repo_databases_are_opened_read_only() -> None:
         con.close()
 
 
-def pytest_write_fails(con: sqlite3.Connection):  # noqa: ANN201 - test helper
+def pytest_write_fails(con: sqlite3.Connection):
     import contextlib
 
     @contextlib.contextmanager

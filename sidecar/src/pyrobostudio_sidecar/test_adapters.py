@@ -4,8 +4,14 @@ from pathlib import Path
 
 import pytest
 
-from pyrobostudio_sidecar.vision_tracks import TracksError, export_tracks, load_tracks, summarize
-from pyrobostudio_sidecar.worldsim import load_world, summarize as wsummarize
+from pyrobostudio_sidecar.vision_tracks import (
+    TracksError,
+    export_tracks,
+    load_tracks,
+    summarize,
+)
+from pyrobostudio_sidecar.worldsim import load_world
+from pyrobostudio_sidecar.worldsim import summarize as wsummarize
 
 
 def test_tracks_roundtrip(tmp_path: Path) -> None:

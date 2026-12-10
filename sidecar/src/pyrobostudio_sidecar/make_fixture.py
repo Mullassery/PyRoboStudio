@@ -1,12 +1,14 @@
 """Generate a deterministic MCAP fixture plus graph/event metadata for tests.
 Run: uv run python -m pyrobostudio_sidecar.make_fixture
-Output: sidecar/fixtures/sample_session.mcap, sample_events.json
+Output: sidecar/src/pyrobostudio_sidecar/fixtures/sample_session.mcap, sample_events.json
 """
 import json
 import math
-from pathlib import Path
+
 from mcap.writer import Writer
-FIXTURE_DIR = Path(__file__).parent.parent.parent / "fixtures"
+
+from pyrobostudio_sidecar.paths import PACKAGED_FIXTURES as FIXTURE_DIR
+
 SPAN_NS = 10_000_000_000
 STEP_NS = 200_000_000
 CMDVEL_SCHEMA = "geometry_msgs/msg/Twist"
@@ -94,8 +96,8 @@ def make_fixture() -> None:
     print(f"wrote {path}, events, graph, tf")
 def make_repo_fixtures() -> None:
     """Phase 4 adapter fixtures: ros2bag .db3, lerobot dataset, tracks JSON, world_spec.json, sqlite stores."""
-    from pyrobostudio_sidecar.ros2bag import write_db3_fixture
     from pyrobostudio_sidecar.fixtures_env import make_ni_db, make_sf_db
+    from pyrobostudio_sidecar.ros2bag import write_db3_fixture
 
     for stale in [
         FIXTURE_DIR / "sample_session.db3",
@@ -218,7 +220,6 @@ def make_repo_fixtures() -> None:
 
 def make_mission_manifest() -> None:
     """mission.json v1 joining the adapter fixtures with real sha256 hashes."""
-    import hashlib
 
     from pyrobostudio_sidecar.mission import sha256_of
 

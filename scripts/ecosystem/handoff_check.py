@@ -54,7 +54,7 @@ REPOS = {
 FIXTURE_DIRS = (
     "PyRoboFrames/tests/fixtures/roboreco",
     "PyRoboReplay/tests/fixtures/roboreco",
-    "PyRoboStudio/sidecar/fixtures/roboreco",
+    "PyRoboStudio/sidecar/src/pyrobostudio_sidecar/fixtures/roboreco",
 )
 
 SNIPPETS = {

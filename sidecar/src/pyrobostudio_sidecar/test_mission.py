@@ -5,10 +5,14 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
-from pyrobostudio_sidecar.mission import MissionError, load_manifest, mission_summary, sha256_of
+from pyrobostudio_sidecar.mission import (
+    MissionError,
+    load_manifest,
+    mission_summary,
+    sha256_of,
+)
+from pyrobostudio_sidecar.paths import FIXTURES
 from pyrobostudio_sidecar.server import create_app
-
-FIXTURES = Path(__file__).resolve().parent.parent.parent / "fixtures"
 
 
 def test_manifest_fixture_loads() -> None:

@@ -5,7 +5,6 @@ Schema per docs/research/adapter-schemas.md: standard ROS 2 sqlite layout
 Undecodable topics are reported as degraded, never silently skipped.
 """
 import dataclasses
-import json
 import sqlite3
 from contextlib import closing
 from pathlib import Path

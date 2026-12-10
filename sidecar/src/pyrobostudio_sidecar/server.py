@@ -8,18 +8,27 @@ via /capabilities.adapterStatus instead of pretending.
 """
 import json
 from contextlib import asynccontextmanager
-from pathlib import Path
 
 from fastapi import FastAPI, HTTPException
 
-from pyrobostudio_sidecar.mission import MissionError, load_manifest, manifest_out, mission_summary
-from pyrobostudio_sidecar.recorded import degraded_topics, iter_samples, load_session, topic_activity
-from pyrobostudio_sidecar.repos import mount_from_fixtures, router as repos_router
+from pyrobostudio_sidecar.mission import (
+    MissionError,
+    load_manifest,
+    manifest_out,
+    mission_summary,
+)
+from pyrobostudio_sidecar.paths import FIXTURES
+from pyrobostudio_sidecar.recorded import (
+    degraded_topics,
+    iter_samples,
+    load_session,
+    topic_activity,
+)
+from pyrobostudio_sidecar.repos import mount_from_fixtures
+from pyrobostudio_sidecar.repos import router as repos_router
 from pyrobostudio_sidecar.terrain_fixture import regions_json
 from pyrobostudio_sidecar.ws_transport import WsTransport
 
-ROOT = Path(__file__).resolve().parent.parent.parent
-FIXTURES = ROOT / "fixtures"
 MAX_SAMPLES = 10
 WS_PORT = 9887
 
@@ -45,7 +54,7 @@ def create_app(session_id: str = "sample_session", ws_port: int | None = WS_PORT
     mcap_path = FIXTURES / "sample_session.mcap"
     if not mcap_path.exists():
         raise RuntimeError(
-            "fixture missing: run `uv run python -m pyrobostudio_sidecar.make_fixture`"
+            f"fixture missing: {mcap_path} (set PYROBOSTUDIO_FIXTURES or run `python -m pyrobostudio_sidecar.make_fixture`)"
         )
     fmcap = load_session(mcap_path, session_id)
     degraded = degraded_topics(fmcap) + ["graph metadata from fixture, not DDS discovery"]
