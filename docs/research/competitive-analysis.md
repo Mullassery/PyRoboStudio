@@ -282,6 +282,6 @@ Accessed 2026-10-30 unless otherwise noted.
 - [S18] ROSboard repository and README. https://github.com/dheera/rosboard
 - [S19] ros3djs repository, README, and LICENSE. https://github.com/RobotWebTools/ros3djs
 - [S20] MCAP. https://mcap.dev/
-- [S21] Local PyRoboReplay README and alternatives analysis. `/Users/georgimullassery/Desktop/Projects/PyRoboReplay/README.md`, `/Users/georgimullassery/Desktop/Projects/PyRoboReplay/docs/ALTERNATIVES.md`
-- [S22] Local PyTerrainMap and SyncFleet READMEs. `/Users/georgimullassery/Desktop/Projects/PyTerrainMap/README.md`, `/Users/georgimullassery/Desktop/Projects/SyncFleet/README.md`
-- [S23] Local PyTerrainMap audit findings. `/Users/georgimullassery/Desktop/Projects/PyTerrainMap/docs/AUDIT_FINDINGS.md`
+- [S21] Local PyRoboReplay README and alternatives analysis. `https://github.com/Mullassery/PyRoboReplay/blob/main/README.md`, `https://github.com/Mullassery/PyRoboReplay/blob/main/docs/ALTERNATIVES.md`
+- [S22] Local PyTerrainMap and SyncFleet READMEs. `https://github.com/Mullassery/PyTerrainMap/blob/main/README.md`, `https://github.com/Mullassery/SyncFleet/blob/main/README.md`
+- [S23] Local PyTerrainMap audit findings. `https://github.com/Mullassery/PyTerrainMap/blob/main/docs/AUDIT_FINDINGS.md`

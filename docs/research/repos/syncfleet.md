@@ -1,6 +1,6 @@
 # SyncFleet: Integration Research for PyRoboStudio
 
-**Repository:** `/Users/georgimullassery/Desktop/Projects/SyncFleet`  
+**Repository:** `https://github.com/Mullassery/SyncFleet`  
 **Audited revision:** `f4d64a60286ff14123ea85d6676e022982d34509` (2026-10-28)  
 **Audit type:** source/documentation review only. No build, install, test run, or repository modification was performed.
 

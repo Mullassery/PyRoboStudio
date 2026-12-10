@@ -1,7 +1,7 @@
 # PyRoboSimulator — Integration Research
 
 Research date: 2026-10-30
-Repo: `/Users/georgimullassery/Desktop/Projects/PyRoboSimulator`
+Repo: `https://github.com/Mullassery/PyRoboSimulator`
 Commit inspected: `a676c27` ("build: bump to 0.12.6"), branch `main`
 Mode: static read-only audit. Nothing was built, installed, run, or modified in the source repo.
 

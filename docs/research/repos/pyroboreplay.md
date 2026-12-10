@@ -1,6 +1,6 @@
 # PyRoboReplay: repository research for PyRoboStudio
 
-- **Repository:** `/Users/georgimullassery/Desktop/Projects/pyroboreplay`
+- **Repository:** `https://github.com/Mullassery/PyRoboReplay`
 - **Revision examined:** `d23b64dc991bf921044a9f4336b6a2bca9176147` (`2026-10-28`), clean working tree, package version `2.13.1`
 - **Research date:** `2026-10-30`
 - **Mode:** read-only source audit. Nothing in PyRoboReplay was modified, built, installed, or test-executed. Read-only SQLite queries were run against the checked-in sample bag.

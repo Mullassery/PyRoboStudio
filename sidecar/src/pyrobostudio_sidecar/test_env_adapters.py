@@ -1,4 +1,5 @@
 """Adapter tests for the networkintel + syncfleet read paths against fixture DBs."""
+import os
 from pathlib import Path
 
 import pytest
@@ -62,7 +63,7 @@ def test_not_a_networkintel_db(tmp_path: Path) -> None:
 
 
 def test_couple_real_networkintel_db_if_present() -> None:
-    real = Path("/Users/georgimullassery/Desktop/Projects/PyNetworkIntel/pynetworkintel.db")
+    real = Path(os.environ.get("PYNETWORKINTEL_DB", Path(__file__).resolve().parents[4] / "PyNetworkIntel" / "pynetworkintel.db"))
     if not real.exists():
         pytest.skip("networkintel runtime db not generated")
     con = open_ro(real)

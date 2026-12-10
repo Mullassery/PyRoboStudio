@@ -1,6 +1,6 @@
 # PyRoboVision audit for PyRoboStudio
 
-Research-only inspection of `/Users/georgimullassery/Desktop/Projects/PyRoboVision`.
+Research-only inspection of `https://github.com/Mullassery/PyRoboVision`.
 No repository files were modified, built, installed, or committed.
 
 Snapshot: branch `main`, HEAD `7831b10`, clean working tree, latest git tag `v3.3.0`

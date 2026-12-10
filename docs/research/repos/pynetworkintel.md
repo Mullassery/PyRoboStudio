@@ -1,7 +1,7 @@
 # PyNetworkIntel — Integration Research
 
 Research date: 2026-10-30  
-Source: `/Users/georgimullassery/Desktop/Projects/PyNetworkIntel`  
+Source: `https://github.com/Mullassery/PyNetworkIntel`  
 Mode: read-only static audit. No build, install, test run, scan, or code modification.
 
 ## Bottom line

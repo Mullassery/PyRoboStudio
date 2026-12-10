@@ -1,6 +1,6 @@
 # PyTerrainMap Repository Audit
 
-- **Repository:** `/Users/georgimullassery/Desktop/Projects/PyTerrainMap`
+- **Repository:** `https://github.com/Mullassery/PyTerrainMap`
 - **Commit reviewed:** `dd585ea` (`2026-10-28`, `build: add simready/usd extras`)
 - **Package version:** `1.11.0` (`Cargo.toml:1-7`, `pyproject.toml:5-11`)
 - **License:** Apache-2.0
