@@ -1,5 +1,19 @@
 # PyRoboStudio
 
+<!-- badges:start -->
+[![PyPI Version](https://img.shields.io/pypi/v/pyrobostudio-sidecar?logo=pypi&logoColor=white)](https://pypi.org/project/pyrobostudio-sidecar/)
+[![PyPI Downloads](https://img.shields.io/pypi/dm/pyrobostudio-sidecar?label=downloads%2Fmonth&logo=pypi&logoColor=white)](https://pypistats.org/packages/pyrobostudio-sidecar)
+[![Python Versions](https://img.shields.io/badge/python-3.12%2B-blue?logo=python&logoColor=white)](https://pypi.org/project/pyrobostudio-sidecar/)
+[![License](https://img.shields.io/github/license/Mullassery/PyRoboStudio)](https://github.com/Mullassery/PyRoboStudio/blob/main/LICENSE)
+
+[![CI](https://github.com/Mullassery/PyRoboStudio/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Mullassery/PyRoboStudio/actions/workflows/ci.yml)
+
+[![GitHub Stars](https://img.shields.io/github/stars/Mullassery/PyRoboStudio?style=social)](https://github.com/Mullassery/PyRoboStudio/stargazers)
+[![GitHub Forks](https://img.shields.io/github/forks/Mullassery/PyRoboStudio?style=social)](https://github.com/Mullassery/PyRoboStudio/forks)
+[![Last Commit](https://img.shields.io/github/last-commit/Mullassery/PyRoboStudio)](https://github.com/Mullassery/PyRoboStudio/commits/main)
+[![Open Issues](https://img.shields.io/github/issues/Mullassery/PyRoboStudio)](https://github.com/Mullassery/PyRoboStudio/issues)
+<!-- badges:end -->
+
 Browser-based robotics visualization studio for the PyRobo* ecosystem — an
 independent React workspace, a Python sidecar, and read-only adapters for the
 Mullassery robotics repositories (PyRoboReplay, PyRoboFrames, PyRoboVision,
