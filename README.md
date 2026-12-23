@@ -103,6 +103,20 @@ Tier 3); the SyncFleet annotation-sync spike stays behind a feature flag;
 Foxglove WS sustained data-rate is unmeasured. Current open items and the
 full phase history live in `docs/roadmap.md`.
 
+## What is tested
+
+**Well**: automated tests run the real code, including failures, against the real database or service it needs. **Partly**: only some paths are tested, or a local stand-in replaces the outside service. **No**: no automated test runs it. Try anything not marked **Well** with your own setup before you rely on it.
+
+| Area | Tested | How | Not tested |
+|---|---|---|---|
+| Service behind the app (sidecar) | **Well** | 52 Python tests with real recordings and the Foxglove protocol | Long sessions; how much data per second it can send |
+| Panels, selection, time line, export | **Partly** | 37 unit tests | Every panel in a browser |
+| The whole app | **Partly** | Two browser tests: start, and losing the sidecar | Other browsers |
+| Notes shared through SyncFleet | **Partly** | Unit tests of a trial version | Two real devices |
+| Live ROS | **No** | No test | A real robot or ROS 2 machine |
+
+Last checked: 2026-12-23.
+
 ## Repository layout
 
 ```
