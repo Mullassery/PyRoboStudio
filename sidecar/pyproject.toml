@@ -2,9 +2,7 @@
 name = "pyrobostudio-sidecar"
 version = "0.1.1"
 description = "PyRoboStudio data sidecar: recorded-session serving, capabilities, mission/time APIs"
-authors = [
-    { name = "Georgi Mullassery", email = "mullassery@gmail.com" }
-]
+authors = [{ name = "Georgi Mammen Mullassery", email = "mullassery@gmail.com" }]
 requires-python = ">=3.12"
 license = "MIT"
 readme = "README.md"
@@ -20,6 +18,11 @@ dependencies = [
     "rosbags>=0.11.9",
     "pyarrow>=26.0.1",
 ]
+
+[project.urls]
+Homepage = "https://github.com/Mullassery/PyRoboStudio"
+Repository = "https://github.com/Mullassery/PyRoboStudio"
+Issues = "https://github.com/Mullassery/PyRoboStudio/issues"
 
 [project.scripts]
 pyrobostudio-sidecar = "pyrobostudio_sidecar:main"
