@@ -1,5 +1,10 @@
 {
   "name": "pyrobostudio",
+  "author": "Georgi Mammen Mullassery <mullassery@gmail.com>",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Mullassery/PyRoboStudio.git"
+  },
   "private": true,
   "version": "0.1.0",
   "type": "module",
