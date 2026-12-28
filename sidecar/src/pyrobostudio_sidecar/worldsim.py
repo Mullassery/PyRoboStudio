@@ -14,7 +14,7 @@ class WorldSpecError(ValueError):
 REQUIRED = ["metadata", "scene_bounds_min", "scene_bounds_max", "lighting", "weather", "time_of_day", "rendering", "sensors"]
 
 
-def load_world(path: Path) -> dict:
+def load_world(path: Path, sample: bool = True) -> dict:
     spec = json.loads(Path(path).read_text())
     missing = [k for k in REQUIRED if k not in spec]
     if missing:
@@ -29,7 +29,7 @@ def load_world(path: Path) -> dict:
     return {
         "worldId": world_id,
         "origin": "simulated",
-        "badge": "SIMULATED — fixture world_spec, not a live simulator",
+        "badge": f"SIMULATED — {'fixture ' if sample else ''}world_spec, not a live simulator",
         "metadata": spec.get("metadata", {}),
         "sceneBoundsMin": bounds_min,
         "sceneBoundsMax": bounds_max,

@@ -19,6 +19,7 @@ test("graph explorer renders nodes and topic badges; selection updates inspector
     .getByText(/Hz|no flow|unmeasured/, { exact: false })
     .count();
   expect(palettesVisible).toBeGreaterThan(0);
+  expect(await page.getByTestId("graph-explorer").locator(".react-flow__edge").count()).toBeGreaterThan(0);
 });
 
 test("selecting a topic in the graph surfaces it in the inspector with bounded samples", async ({ page }) => {
@@ -113,8 +114,10 @@ test("uncorrelated selections surface an explicit not-correlated state", async (
   await page.getByText("panel-ros-graph-explorer", { exact: true }).click();
   await expect(page.getByTestId("graph-explorer")).toBeVisible({ timeout: 15_000 });
   // wait for the deferred post-layout fitView so the topic node is on-screen
+  const topic = page.getByTestId(/^graph-topic-/).first();
+  await expect(topic).toBeInViewport({ timeout: 10_000 });
   await page.waitForTimeout(800);
-  await page.getByTestId(/^graph-topic-/).first().click({ force: true });
+  await topic.click({ force: true });
 
   await page.getByTestId("open-palette").click();
   await page.keyboard.type("network");
@@ -195,4 +198,21 @@ test("workspace export/import round-trips theme and layout via palette", async (
   await chooser.setFiles(path!);
 
   await expect(page.getByTestId("studio-shell")).toHaveAttribute("data-theme", "dark", { timeout: 10_000 });
+});
+
+test("terrain cells are drawn and the stack overview lists every package", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.getByTestId("studio-shell")).toBeVisible();
+  await page.getByTestId("open-palette").click();
+  await page.keyboard.type("terrain");
+  await page.keyboard.press("Enter");
+  await page.getByText("panel-terrain-viewer", { exact: true }).click();
+  await expect(page.getByTestId("terrain-canvas").locator("canvas")).toBeVisible({ timeout: 15_000 });
+
+  await page.getByTestId("open-palette").click();
+  await page.keyboard.type("stack");
+  await page.keyboard.press("Enter");
+  await page.getByText("panel-stack-overview", { exact: true }).click();
+  await expect(page.getByTestId("stack-lerobot")).toContainText("total_frames", { timeout: 15_000 });
+  await expect(page.getByTestId("stack-syncfleet")).toContainText("journal.operations");
 });

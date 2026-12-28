@@ -2,8 +2,10 @@ import { describe, expect, it } from "vitest";
 import type { GraphSnapshot, TerrainRegion } from "../sdk/contracts";
 import { buildGraphModel, topicBadgeFor } from "../panels/graph-explorer";
 import { eventPosPercent, labelFor, sessionSpanNs } from "../panels/replay";
-import { confidenceColor, regionEnvironmentToCells } from "../panels/terrain";
-import { normalizeBigints } from "../sources/sidecar";
+import { cellsWithBoundary, confidenceColor, regionEnvironmentToCells, viewOfRegions } from "../panels/terrain";
+import { SidecarDataSource, normalizeBigints } from "../sources/sidecar";
+import { createSimulatedSource } from "../sources/simulated";
+import { flattenDetails } from "../panels/stack-overview";
 
 const sn: GraphSnapshot = {
   nodes: [
@@ -69,6 +71,29 @@ describe("buildGraphModel collapsed", () => {
   });
 });
 
+describe("sidecar source", () => {
+  it("tells sample data from your own files", () => {
+    const caps = { origin: "recorded", rosConnected: false, capabilities: [], adapterStatus: [], limits: { maxSubscriptions: 0, maxBufferedMessages: 0 } } as const;
+    const source = (sampleData: boolean) =>
+      new SidecarDataSource({ ...caps, capabilities: [], adapterStatus: [], sampleData });
+    expect(source(true).statusDetail).toContain("sample data");
+    expect(source(false).statusDetail).toContain("your files");
+    const closed = source(false);
+    closed.disconnect();
+    expect(closed.status).toBe("disconnected");
+  });
+});
+
+describe("stack overview", () => {
+  it("flattens what an adapter reports", () => {
+    expect(flattenDetails({ summary: { metrics: { mota: 0.51239, frames: 20, note: null } }, topics: ["a", "b"] })).toEqual([
+      ["summary.metrics.mota", "0.5124"],
+      ["summary.metrics.frames", "20"],
+      ["topics", "2"],
+    ]);
+  });
+});
+
 describe("replay helpers", () => {
   const session = {
     id: "s1",
@@ -102,6 +127,24 @@ describe("terrain helpers", () => {
     const [conflict] = confidenceColor(0.5, true);
     expect(hi).toBeGreaterThan(mid);
     expect(conflict).not.toBe(mid);
+    expect(confidenceColor(1, false)[3]).toBeGreaterThan(200); // deck.gl counts to 255
+  });
+
+  it("opens the map where the regions are", async () => {
+    const at = (lon: number, lat: number) => ({ centroid: [lon, lat] }) as TerrainRegion;
+    expect(viewOfRegions([])).toBeNull();
+    const view = viewOfRegions([at(13.0, 52.0), at(13.01, 52.0)])!;
+    expect(view.longitude).toBeCloseTo(13.005);
+    expect(view.latitude).toBeCloseTo(52);
+    expect(view.zoom).toBeGreaterThan(viewOfRegions([at(13, 52), at(14, 52)])!.zoom);
+  });
+
+  it("draws every simulated cell", async () => {
+    const regions = await createSimulatedSource().mapper.terrainRegions();
+    const cells = regionEnvironmentToCells(regions);
+    expect(cellsWithBoundary(cells)).toHaveLength(12);
+    expect(new Set(cells.map((c) => c.h3Index)).size).toBe(12);
+    expect(cellsWithBoundary([{ ...cells[0]!, h3Index: "nonsense" }])).toHaveLength(0);
   });
 
   it("regionEnvironmentToCells preserves real H3 cell ids and numeric ages", () => {

@@ -1,7 +1,7 @@
 """Phase 4 repo adapters: FastAPI router exposing read-only summaries per repo store.
 
-All mounts are fixture-backed (pyrobostudio_sidecar/fixtures) and read-only. Missing
-adapters degrade independently per the master-prompt rule that an optional
+Mounts are read-only: your own files when the sidecar was given any, otherwise the
+packaged sample data (pyrobostudio_sidecar/fixtures). Missing adapters degrade independently per the master-prompt rule that an optional
 integration must not break the core app.
 
 Phase 6 hardening: every request opens a fresh handle via `mount.factory()`.
@@ -12,6 +12,8 @@ sqlite3 connection across threads corrupts cursor state under concurrency
 import sqlite3
 from collections.abc import Callable
 from contextlib import closing
+from functools import partial
+from pathlib import Path
 from typing import Any
 
 from fastapi import APIRouter, HTTPException
@@ -30,6 +32,7 @@ from pyrobostudio_sidecar.syncfleet import SyncFleetError, status
 from pyrobostudio_sidecar.syncfleet import open_ro as sf_open
 from pyrobostudio_sidecar.vision_tracks import load_tracks
 from pyrobostudio_sidecar.vision_tracks import summarize as tr_summarize
+from pyrobostudio_sidecar.workspace import Workspace, WorkspaceError, load_eval_report
 from pyrobostudio_sidecar.worldsim import load_world
 from pyrobostudio_sidecar.worldsim import summarize as w_summarize
 
@@ -71,6 +74,43 @@ def mount_from_fixtures() -> dict[str, AdapterMount | None]:
     return mounts
 
 
+def mount(workspace: Workspace) -> dict[str, AdapterMount | None]:
+    """Mount what the workspace gives, or the sample data. A given file that cannot be read is
+    an error, not a silently missing adapter."""
+    if workspace.is_sample:
+        return mount_from_fixtures()
+    w = workspace
+    builders: dict[str, tuple[Path | None, Callable[[Path], Any]]] = {
+        "ros2bag": (w.rosbag, Ros2BagAdapter),
+        "lerobot": (w.dataset, LeRobotAdapter),
+        "vision-tracks": (w.tracks, load_tracks),
+        "worldsim": (w.world, lambda p: load_world(p, sample=False)),
+        "networkintel": (w.networkintel, open_ro),
+        "syncfleet": (w.syncfleet, sf_open),
+        "eval-report": (w.eval_report, load_eval_report),
+    }
+    mounts: dict[str, AdapterMount | None] = {}
+    for name, (path, build) in builders.items():
+        if path is None:
+            mounts[name] = None
+            continue
+        factory = partial(build, path)
+        try:
+            opened = factory()
+        except MOUNT_ERRORS as e:
+            raise WorkspaceError(f"{name}: cannot open {path}: {e}") from e
+        if isinstance(opened, sqlite3.Connection):
+            opened.close()
+        mounts[name] = AdapterMount(factory, [])
+    if mounts["networkintel"]:
+        mounts["networkintel"].degraded = ["surfaces latest scan session and devices/findings only"]
+    return mounts
+
+
+def missing_reason(sample: bool) -> str:
+    return "fixture missing — run make_fixture" if sample else "not given when the sidecar was started"
+
+
 def _handle(m: AdapterMount | None, adapter: str) -> Any:
     if m is None:
         raise HTTPException(503, f"{adapter} adapter unavailable")
@@ -80,7 +120,7 @@ def _handle(m: AdapterMount | None, adapter: str) -> Any:
         raise HTTPException(500, f"{adapter} mount failed: {e}")
 
 
-def create_router(mounts: dict[str, AdapterMount | None]) -> APIRouter:
+def create_router(mounts: dict[str, AdapterMount | None], sample: bool = True) -> APIRouter:
     router = APIRouter(prefix="/repos", tags=["repos"])
 
     @router.get("")
@@ -88,7 +128,7 @@ def create_router(mounts: dict[str, AdapterMount | None]) -> APIRouter:
         out: list[dict] = []
         for name, m in mounts.items():
             if m is None:
-                out.append({"adapter": name, "loaded": False, "degraded": ["fixture missing — run make_fixture"]})
+                out.append({"adapter": name, "loaded": False, "degraded": [missing_reason(sample)]})
                 continue
             summary: dict[str, Any] = {"adapter": name, "loaded": True, "degraded": m.degraded}
             try:
@@ -108,6 +148,9 @@ def create_router(mounts: dict[str, AdapterMount | None]) -> APIRouter:
                 elif name == "worldsim":
                     store = m.factory()
                     summary["summary"] = {"worldId": store["worldId"], "badge": store["badge"]}
+                elif name == "eval-report":
+                    report = m.factory()
+                    summary["summary"] = {k: report.get(k) for k in ("scenario", "metrics", "provenance") if k in report}
                 elif name == "syncfleet":
                     with closing(m.factory()) as con:
                         summary["statusSummary"] = status(con)
@@ -188,13 +231,13 @@ def create_router(mounts: dict[str, AdapterMount | None]) -> APIRouter:
                 raise HTTPException(404, "no scan sessions")
             return findings(con, sess[0]["id"])
 
+    @router.get("/eval-report")
+    def eval_report() -> dict:
+        return _handle(mounts.get("eval-report"), "eval-report")
+
     @router.get("/syncfleet/status")
     def sf_status() -> dict:
         with closing(_handle(mounts["syncfleet"], "syncfleet")) as con:
             return status(con)
 
     return router
-
-
-def router() -> APIRouter:
-    return create_router(mount_from_fixtures())

@@ -5,6 +5,7 @@ checkpoints to compute lag and unresolved conflicts for staleness surfacing.
 """
 import sqlite3
 from pathlib import Path
+from urllib.parse import quote
 
 
 class SyncFleetError(ValueError):
@@ -12,7 +13,11 @@ class SyncFleetError(ValueError):
 
 
 def open_ro(path: Path) -> sqlite3.Connection:
-    con = sqlite3.connect(f"file:{path}?mode=ro&immutable=1", uri=True, check_same_thread=False)
+    # A running node keeps its newest operations in the write-ahead log, which SQLite does not
+    # read from a database it is told is immutable
+    live = Path(f"{path}-wal").exists()
+    uri = f"file:{quote(str(path))}?mode=ro{'' if live else '&immutable=1'}"
+    con = sqlite3.connect(uri, uri=True, check_same_thread=False)
     tables = {r[0] for r in con.execute("SELECT name FROM sqlite_master WHERE type='table'")}
     required = {"operation_journal", "replication_checkpoints", "conflicts"}
     if not required <= tables:

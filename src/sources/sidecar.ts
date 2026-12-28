@@ -48,7 +48,7 @@ async function fetchJson<T>(url: string, health: SidecarHealthState): Promise<T>
   try {
     const res = await fetch(url);
     if (!res.ok) throw new Error(`sidecar ${res.status} ${url}`);
-    health.health = "degraded";
+    health.health = "connected";
     health.lastError = null;
     health.lastTxAt = Date.now();
     return normalizeBigints(await res.json()) as T;
@@ -79,7 +79,7 @@ export function createOfflineSidecarSource(): DataSource {
     label: "Sidecar",
     origin: "recorded",
     status: "disconnected",
-    statusDetail: "disconnected: sidecar unreachable — uv run uvicorn pyrobostudio_sidecar.server:app",
+    statusDetail: "disconnected: sidecar unreachable — start it with: pyrobostudio-sidecar",
     capabilities: { origin: "recorded", rosConnected: false, capabilities: [], adapterStatus: [], limits: { maxSubscriptions: 0, maxBufferedMessages: 0 } },
     mapper: {
       graph: async () => ({ nodes: [], topics: [], edges: [], activity: [] }),
@@ -104,9 +104,7 @@ export async function createSidecarSource(): Promise<DataSource | { offline: tru
 }
 
 class SidecarHttpMapper implements DataMapper {
-  constructor(private health: SidecarHealthState) {
-    void this.health;
-  }
+  constructor(private health: SidecarHealthState) {}
 
   graph(): Promise<GraphSnapshot> {
     return fetchJson(`${BASE}/graph`, this.health);
@@ -138,7 +136,7 @@ export class SidecarDataSource implements DataSource {
   label = "ROS sidecar (local)";
   origin: DataSource["origin"];
   capabilities: CapabilitySet;
-  private health: SidecarHealthState = { health: "degraded", lastError: null, lastTxAt: null };
+  private health: SidecarHealthState = { health: "connected", lastError: null, lastTxAt: null };
 
   constructor(caps: CapabilitySet) {
     this.capabilities = caps;
@@ -154,14 +152,17 @@ export class SidecarDataSource implements DataSource {
     if (this.health.health === "disconnected") {
       return this.health.lastError ?? "disconnected: sidecar unreachable";
     }
-    return this.capabilities.rosConnected
-      ? `ROS ${this.capabilities.rosDistro ?? "?"}`
-      : "recorded session served · no live ROS on this host";
+    if (this.capabilities.rosConnected) return `ROS ${this.capabilities.rosDistro ?? "?"}`;
+    return this.capabilities.sampleData
+      ? "sample data · recorded session served · no live ROS on this host"
+      : "your files · no live ROS on this host";
   }
 
   mapper = new SidecarHttpMapper(this.health);
 
   disconnect(): void {
-    this.health = { health: "disconnected", lastError: null, lastTxAt: null };
+    // the mapper holds the same object
+    this.health.health = "disconnected";
+    this.health.lastError = null;
   }
 }

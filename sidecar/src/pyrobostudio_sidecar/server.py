@@ -1,15 +1,16 @@
 """PyRoboStudio sidecar FastAPI application (offline/recorded mode).
 
 Serves the HTTP control plane (/capabilities, /graph, /topics, /tf,
-/sessions, /sessions/{id}/events, /terrain/regions) from an MCAP fixture
-plus deterministic metadata. No ROS install required. Live ROS mode
+/sessions, /sessions/{id}/events, /terrain/regions) from the files of a
+``Workspace``, or from the packaged sample data (an MCAP fixture plus
+deterministic metadata) when it is empty. No ROS install required. Live ROS mode
 requires a ROS 2 environment (Ubuntu); this build reports that honestly
 via /capabilities.adapterStatus instead of pretending.
 """
 import json
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Query
 
 from pyrobostudio_sidecar.mission import (
     MissionError,
@@ -20,16 +21,21 @@ from pyrobostudio_sidecar.mission import (
 from pyrobostudio_sidecar.paths import FIXTURES
 from pyrobostudio_sidecar.recorded import (
     degraded_topics,
+    entity_frames,
     iter_samples,
     load_session,
+    origin,
+    provenance,
+    recorded_events,
     topic_activity,
 )
-from pyrobostudio_sidecar.repos import mount_from_fixtures
-from pyrobostudio_sidecar.repos import router as repos_router
+from pyrobostudio_sidecar.repos import create_router, missing_reason, mount
 from pyrobostudio_sidecar.terrain_fixture import regions_json
+from pyrobostudio_sidecar.workspace import Workspace, WorkspaceError, load_terrain
 from pyrobostudio_sidecar.ws_transport import WsTransport
 
-MAX_SAMPLES = 10
+DEFAULT_SAMPLES = 10
+MAX_SAMPLES = 200
 WS_PORT = 9887
 
 
@@ -37,8 +43,22 @@ def _load_json(name: str) -> object:
     return json.loads((FIXTURES / name).read_text())
 
 
-def create_app(session_id: str = "sample_session", ws_port: int | None = WS_PORT) -> FastAPI:
-    ws_transport = WsTransport(port=ws_port) if ws_port else None
+def create_app(
+    session_id: str | None = None,
+    ws_port: int | None = WS_PORT,
+    workspace: Workspace | None = None,
+) -> FastAPI:
+    workspace = workspace or Workspace()
+    sample = workspace.is_sample
+    mounts = mount(workspace)
+    if workspace.terrain:
+        load_terrain(workspace.terrain)  # refuse a bad file now, not on the first request
+    mcap_path = FIXTURES / "sample_session.mcap" if sample else workspace.recording
+    if sample and not mcap_path.exists():
+        raise RuntimeError(
+            f"fixture missing: {mcap_path} (set PYROBOSTUDIO_FIXTURES or run `python -m pyrobostudio_sidecar.make_fixture`)"
+        )
+    ws_transport = WsTransport(mcap_path, port=ws_port, play=not sample) if ws_port and mcap_path else None
 
     @asynccontextmanager
     async def lifespan(_app: FastAPI):
@@ -49,23 +69,35 @@ def create_app(session_id: str = "sample_session", ws_port: int | None = WS_PORT
             ws_transport.stop()
 
     app = FastAPI(lifespan=lifespan)
-    mounts = mount_from_fixtures()
-    app.include_router(repos_router())
-    mcap_path = FIXTURES / "sample_session.mcap"
-    if not mcap_path.exists():
-        raise RuntimeError(
-            f"fixture missing: {mcap_path} (set PYROBOSTUDIO_FIXTURES or run `python -m pyrobostudio_sidecar.make_fixture`)"
-        )
-    fmcap = load_session(mcap_path, session_id)
-    degraded = degraded_topics(fmcap) + ["graph metadata from fixture, not DDS discovery"]
-    name_to_id = {t["name"]: t["id"] for t in fmcap.topics}
+    app.include_router(create_router(mounts, sample))
+    fmcap = None
+    if mcap_path:
+        try:
+            fmcap = load_session(mcap_path, session_id or mcap_path.stem)
+        except Exception as e:  # the mcap library raises its own kinds for damaged files
+            raise WorkspaceError(f"recording: cannot open {mcap_path}: {e}") from e
+    topics = fmcap.topics if fmcap else []
+    session_origin = origin(fmcap) if fmcap and not sample else "recorded"
+    degraded = [f"{name}: not JSON, content not shown" for name in degraded_topics(fmcap)] if fmcap else []
+    degraded.append(
+        "graph metadata from fixture, not DDS discovery"
+        if sample
+        else "topics only: a recording does not say which nodes used them"
+    )
+
+    def events() -> list[dict]:
+        if fmcap is None:
+            return []
+        return _load_json("sample_events.json") if sample else recorded_events(fmcap)
 
     @app.get("/capabilities")
     def capabilities() -> dict:
         ws_state = bool(ws_transport) and (ws_transport.starting or ws_transport.loaded)
         return {
             "schema_version": "1",
-            "origin": "recorded",
+            "origin": session_origin,
+            "sampleData": sample,
+            "sources": {name: str(path) for name, path in workspace.given().items()},
             "rosConnected": False,
             "rosDistro": None,
             "capabilities": sorted(
@@ -79,7 +111,12 @@ def create_app(session_id: str = "sample_session", ws_port: int | None = WS_PORT
                 ]
             ),
             "adapterStatus": [
-                {"name": "recorded", "loaded": True, "degraded": degraded},
+                {
+                    "name": "recorded",
+                    "loaded": fmcap is not None,
+                    "degraded": degraded if fmcap else [],
+                    "errors": [] if fmcap else [missing_reason(sample)],
+                },
                 {"name": "foxglove-ws", "loaded": ws_state, "errors": [] if ws_state else ["websocket transport not started"]},
                 {
                     "name": "ros-live",
@@ -91,7 +128,7 @@ def create_app(session_id: str = "sample_session", ws_port: int | None = WS_PORT
                         "name": f"repos/{name}",
                         "loaded": m is not None,
                         "degraded": [] if m is None else m.degraded,
-                        "errors": [] if m is not None else ["fixture missing — run make_fixture"],
+                        "errors": [] if m is not None else [missing_reason(sample)],
                     }
                     for name, m in mounts.items()
                 ],
@@ -101,12 +138,17 @@ def create_app(session_id: str = "sample_session", ws_port: int | None = WS_PORT
 
     @app.get("/graph")
     def graph() -> dict:
-        base = _load_json("sample_graph.json")
+        if fmcap is None:
+            return {"nodes": [], "topics": [], "edges": [], "activity": []}
+        base = _load_json("sample_graph.json") if sample else {
+            "nodes": [],
+            "topics": [{k: t[k] for k in ("id", "name", "msgType", "pubCount", "subCount")} for t in topics],
+            "edges": [],
+        }
         activity = topic_activity(fmcap)
         activity_out = []
         for row in activity:
             tid = row["topicId"]
-            name = next(t["name"] for t in fmcap.topics if t["id"] == tid)
             hz = 1_000_000_000 * row["messageCount"] / max(1, fmcap.end_ns - fmcap.start_ns)
             activity_out.append(
                 {"topicId": tid, "hz": round(hz, 2), "reliability": "observed"}
@@ -114,11 +156,13 @@ def create_app(session_id: str = "sample_session", ws_port: int | None = WS_PORT
         return {**base, "activity": activity_out}
 
     @app.get("/topics/{topic_id:path}/samples")
-    def topic_samples(topic_id: str) -> list[dict]:
-        name = next((t["name"] for t in fmcap.topics if t["id"] == topic_id), None)
+    def topic_samples(
+        topic_id: str, max: int = Query(DEFAULT_SAMPLES, ge=1, le=MAX_SAMPLES)
+    ) -> list[dict]:
+        name = next((t["name"] for t in topics if t["id"] == topic_id), None)
         if name is None:
             raise HTTPException(404, f"unknown topic {topic_id}")
-        samples = iter_samples(fmcap, name, MAX_SAMPLES)
+        samples = iter_samples(fmcap, name, max)
         return [
             {
                 "topicId": topic_id,
@@ -131,32 +175,39 @@ def create_app(session_id: str = "sample_session", ws_port: int | None = WS_PORT
 
     @app.get("/tf")
     def tf() -> dict:
-        return _load_json("sample_tf.json")
+        if sample:
+            return _load_json("sample_tf.json")
+        return {"frames": entity_frames(fmcap) if fmcap else []}
 
     @app.get("/sessions")
     def sessions() -> list[dict]:
+        if fmcap is None:
+            return []
         return [
             {
                 "id": fmcap.session_id,
                 "format": "mcap",
-                "origin": "recorded",
+                "origin": session_origin,
+                "provenance": None if sample else provenance(fmcap),
                 "span": fmcap.span(),
-                "topicCount": len(fmcap.topics),
-                "eventCount": len(_load_json("sample_events.json")),
+                "topicCount": len(topics),
+                "eventCount": len(events()),
                 "degraded": degraded,
             }
         ]
 
     @app.get("/sessions/{sid}/events")
     def session_events(sid: str) -> list[dict]:
-        if sid != fmcap.session_id:
+        if fmcap is None or sid != fmcap.session_id:
             raise HTTPException(404, f"unknown session {sid}")
-        return _load_json("sample_events.json")
+        return events()
+
+    mission_path = FIXTURES / "mission_warehouse.json" if sample else workspace.mission
 
     @app.get("/missions")
     def missions() -> list[dict]:
-        path = FIXTURES / "mission_warehouse.json"
-        if not path.exists():
+        path = mission_path
+        if path is None or not path.exists():
             return []
         try:
             return [mission_summary(load_manifest(path))]
@@ -165,8 +216,8 @@ def create_app(session_id: str = "sample_session", ws_port: int | None = WS_PORT
 
     @app.get("/missions/{mid}")
     def mission_detail(mid: str) -> dict:
-        path = FIXTURES / "mission_warehouse.json"
-        if not path.exists():
+        path = mission_path
+        if path is None or not path.exists():
             raise HTTPException(404, f"unknown mission {mid}")
         try:
             data = load_manifest(path)
@@ -178,7 +229,9 @@ def create_app(session_id: str = "sample_session", ws_port: int | None = WS_PORT
 
     @app.get("/terrain/regions")
     def terrain() -> list[dict]:
-        return regions_json()
+        if sample:
+            return regions_json()
+        return load_terrain(workspace.terrain) if workspace.terrain else []
 
     return app
 
@@ -186,6 +239,6 @@ def create_app(session_id: str = "sample_session", ws_port: int | None = WS_PORT
 app = create_app()
 
 if __name__ == "__main__":
-    import uvicorn
+    from pyrobostudio_sidecar import main
 
-    uvicorn.run(app, host="127.0.0.1", port=8787)
+    main()

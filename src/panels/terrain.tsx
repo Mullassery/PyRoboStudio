@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Deck } from "@deck.gl/core";
 import { H3HexagonLayer } from "@deck.gl/geo-layers";
-import { cellToBoundary } from "h3-js";
+import { cellToBoundary, isValidCell } from "h3-js";
 import type { PanelMountContextBase, TerrainRegion } from "../sdk/contracts";
 import { EmptyState, NotCorrelatedState, OriginBadge } from "../components/status";
 import { useCorrelationBanner } from "../sdk/use-selection";
@@ -29,17 +29,33 @@ export function regionEnvironmentToCells(regions: TerrainRegion[]): TerrainCell[
 }
 
 export function confidenceColor(confidence: number, conflict: boolean): [number, number, number, number] {
-  if (conflict) return [0.85, 0.25, 0.3, 0.85];
+  // deck.gl colours are 0 to 255
+  if (conflict) return [217, 64, 77, 217];
   const c = Math.max(0, Math.min(1, confidence));
-  return [0.2 + 0.35 * c, 0.25 + 0.5 * c, 0.2 + 0.2 * c, 0.35 + 0.55 * c];
+  return [51 + 89 * c, 64 + 128 * c, 51 + 51 * c, 89 + 140 * c].map(Math.round) as [number, number, number, number];
+}
+
+/** A view that shows every region, or null when there are none. */
+export function viewOfRegions(regions: TerrainRegion[]): { longitude: number; latitude: number; zoom: number } | null {
+  if (regions.length === 0) return null;
+  const lons = regions.map((r) => r.centroid[0]);
+  const lats = regions.map((r) => r.centroid[1]);
+  const [west, east] = [Math.min(...lons), Math.max(...lons)];
+  const [south, north] = [Math.min(...lats), Math.max(...lats)];
+  // zoom z shows about 360 / 2^z degrees per 512 pixels
+  const span = Math.max(east - west, north - south, 0.0004) * 2;
+  return {
+    longitude: (west + east) / 2,
+    latitude: (south + north) / 2,
+    zoom: Math.max(0, Math.min(20, Math.log2(360 / span))),
+  };
 }
 
 export function cellsWithBoundary(cells: TerrainCell[]): TerrainCellData[] {
   const out: TerrainCellData[] = [];
   for (const c of cells) {
-    const boundary = cellToBoundary(c.h3Index) as Array<[number, number]> | null;
-    if (boundary) {
-      out.push({ ...c, boundary });
+    if (isValidCell(c.h3Index)) {
+      out.push({ ...c, boundary: cellToBoundary(c.h3Index) as Array<[number, number]> });
     }
   }
   return out;
@@ -88,12 +104,15 @@ export function TerrainPanel({ ctx }: { ctx: PanelMountContextBase }) {
     };
   }, [ctx]);
 
+  // The canvas is on the page only once regions have loaded
+  const loaded = regions !== null && regions.length > 0 && error === null;
   useEffect(() => {
+    if (!loaded) return;
     try {
       if (canvasHolder.current === null) return;
       deckRef.current = new Deck({
         parent: canvasHolder.current,
-        initialViewState: DECK_VIEW,
+        initialViewState: viewOfRegions(regions ?? []) ?? { longitude: 0, latitude: 0, zoom: 1 },
         controller: true,
         layers: [],
       });
@@ -105,7 +124,8 @@ export function TerrainPanel({ ctx }: { ctx: PanelMountContextBase }) {
       deckRef.current?.finalize();
       deckRef.current = null;
     };
-  }, []);
+    // The view is set once: later polls must not move the map under the user
+  }, [loaded]);
 
   useEffect(() => {
     const deck = deckRef.current;
@@ -121,7 +141,7 @@ export function TerrainPanel({ ctx }: { ctx: PanelMountContextBase }) {
         return `${obj.conflict ? "[CONFLICT] " : ""}conf ${obj.confidence.toFixed(2)} · robot ${obj.sourceRobot}`;
       },
     });
-  }, [regions, deckOk, robotFilter]);
+  }, [regions, loaded, deckOk, robotFilter]);
 
   useEffect(() => {
     if (!selection || !regions) return;
@@ -132,6 +152,9 @@ export function TerrainPanel({ ctx }: { ctx: PanelMountContextBase }) {
 
   if (error) return <EmptyState label={`Terrain unavailable: ${error}`} />;
   if (!regions) return <EmptyState label="Loading terrain…" />;
+  if (regions.length === 0) {
+    return <EmptyState label="No terrain regions. Write them with pyterrain_map.export_regions and start the sidecar with --terrain." />;
+  }
 
   const robots = [...new Set(regions.map((r) => r.sourceRobot))];
   const conflicts = regions.filter((r) => r.conflict).length;
@@ -169,5 +192,3 @@ export function TerrainPanel({ ctx }: { ctx: PanelMountContextBase }) {
     </div>
   );
 }
-
-const DECK_VIEW = { longitude: -74.0, latitude: 40.7, zoom: 13 };

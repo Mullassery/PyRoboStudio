@@ -5,6 +5,7 @@ PyRoboFrames writer (lerobot.py). A directory without meta/info.json is
 rejected rather than guessed (mirrors PyRoboFrames Rust reader behavior).
 """
 import json
+import math
 from pathlib import Path
 
 import pyarrow.parquet as pq
@@ -16,6 +17,9 @@ INFO_REQUIRED = ["codebase_version", "fps", "total_episodes", "total_frames", "f
 
 class DatasetError(ValueError):
     pass
+
+
+MAX_VALUES = 256  # larger features are named under "omitted" instead of sent
 
 
 class LeRobotAdapter:
@@ -56,8 +60,9 @@ class LeRobotAdapter:
     def features(self) -> dict:
         return self.info["features"]
 
-    def fps(self) -> int:
-        return int(self.info["fps"])
+    def fps(self) -> float:
+        fps = float(self.info["fps"])
+        return int(fps) if fps.is_integer() else fps
 
     def steps(self, episode_index: int, max_steps: int = 64) -> list[dict]:
         eps = self.episodes()
@@ -67,7 +72,17 @@ class LeRobotAdapter:
         from_idx = ep["dataset_from_index"]
         to_idx = min(ep["dataset_to_index"], from_idx + max_steps)
         chunk = self.root / "data" / f"chunk-{ep['data/chunk_index']:03d}" / f"file-{ep['data/file_index']:03d}.parquet"
-        table = pq.read_table(chunk)
+        # Depth and thermal images hold tens of thousands of values per step
+        shapes = {name: f.get("shape") or [1] for name, f in self.info["features"].items()}
+        names = pq.read_schema(chunk).names
+        omitted = [n for n in names if math.prod(shapes.get(n, [1])) > MAX_VALUES]
+        table = pq.read_table(chunk, columns=[n for n in names if n not in omitted])
+        # Step indices count over the whole dataset, rows within this file
+        first_idx = min(
+            e["dataset_from_index"]
+            for e in eps
+            if (e["data/chunk_index"], e["data/file_index"]) == (ep["data/chunk_index"], ep["data/file_index"])
+        )
         stats = self.stats()
         cols = {name: table.column(name) for name in table.column_names}
         # Shards store one row per step; each column value is the step's fixed-size vector.
@@ -76,7 +91,7 @@ class LeRobotAdapter:
 
         out: list[dict] = []
         for gidx in range(from_idx, to_idx):
-            row_i = gidx  # one row per step in this layout
+            row_i = gidx - first_idx  # one row per step in this layout
             if row_i >= table.num_rows:
                 raise DatasetError(f"{self.root}: data shard has {table.num_rows} rows, need row {row_i}")
             out.append(
@@ -86,6 +101,7 @@ class LeRobotAdapter:
                     "features": {
                         name: vec(name, row_i) for name in cols
                     },
+                    "omitted": omitted,
                     "stats": {name: stats.get(name, {}) for name in cols},
                 }
             )

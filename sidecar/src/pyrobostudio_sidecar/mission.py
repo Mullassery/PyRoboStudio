@@ -11,7 +11,7 @@ from typing import Any
 
 REQUIRED_TOP = {"schema_version", "mission_id", "run_id", "robots", "time_base", "artifacts", "events"}
 REQUIRED_ARTIFACT = {"kind", "id", "uri", "sha256", "origin"}
-KNOWN_KINDS = {"rosbag", "rosbag_db3", "vision_tracks", "world_spec", "networkintel", "syncfleet", "terrain"}
+KNOWN_KINDS = {"rosbag", "rosbag_db3", "vision_tracks", "world_spec", "networkintel", "syncfleet", "terrain", "recording", "lerobot", "eval_report"}
 KNOWN_ORIGINS = {"live", "recorded", "simulated", "derived"}
 
 
@@ -20,8 +20,13 @@ class MissionError(ValueError):
 
 
 def sha256_of(path: Path) -> str:
+    """Hash of a file, or of every file below a folder together with its relative path."""
     h = hashlib.sha256()
-    h.update(path.read_bytes())
+    if path.is_dir():
+        for file in sorted(p for p in path.rglob("*") if p.is_file()):
+            h.update(f"{file.relative_to(path).as_posix()}\0{sha256_of(file)}\n".encode())
+    else:
+        h.update(path.read_bytes())
     return h.hexdigest()
 
 

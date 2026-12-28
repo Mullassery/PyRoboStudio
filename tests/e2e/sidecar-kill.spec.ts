@@ -11,9 +11,12 @@ import { execSync } from "node:child_process";
  * healthy for subsequent runs.
  */
 
+const PORT = process.env.SIDECAR_PORT ?? "8787";
+const WS_PORT = process.env.SIDECAR_WS_PORT ?? "9887";
+
 function sidecarPid(): string {
   try {
-    return execSync("lsof -ti :8787 -sTCP:LISTEN").toString().trim();
+    return execSync(`lsof -ti :${PORT} -sTCP:LISTEN`).toString().trim();
   } catch {
     return "";
   }
@@ -41,7 +44,7 @@ test("killing the sidecar process shows an accurate disconnected state and recov
   // respawn the sidecar so the shared webServer and later runs stay healthy
   const child = spawn(
     "uv",
-    ["run", "uvicorn", "pyrobostudio_sidecar.server:app", "--port", "8787"],
+    ["run", "pyrobostudio-sidecar", "--port", PORT, "--ws-port", WS_PORT],
     { cwd: "sidecar", detached: true, stdio: "ignore" },
   );
   child.unref();
