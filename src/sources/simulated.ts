@@ -1,3 +1,4 @@
+import { latLngToCell } from "h3-js";
 import type {
   CapabilitySet,
   DataSource,
@@ -104,16 +105,16 @@ const sessionEvents: SessionEvent[] = [
 ];
 
 const terrain: TerrainRegion[] = Array.from({ length: 12 }, (_, i) => {
-  const h3 = (1000000000000n + BigInt(i) * 777n).toString(16);
   const ageNs = BigInt(i % 4) * 3600_000_000_000n * 12n;
   const confidence = Math.max(0, 1 - Number(ageNs) / (86_400_000_000_000 * 2)) * 0.95;
+  const centroid: [number, number] = [-74.0 + (i % 4) * 0.002, 40.7 + Math.floor(i / 4) * 0.002];
   return {
-    cellId: "8c0000000000" + h3.padStart(6, "0"),
+    cellId: latLngToCell(centroid[1], centroid[0], 10),
     confidence: Math.round(confidence * 100) / 100,
     ageNs,
     sourceRobot: `robot${(i % 3) + 1}`,
     conflict: i === 5,
-    centroid: [-74.0 + (i % 4) * 0.002, 40.7 + Math.floor(i / 4) * 0.002] as [number, number],
+    centroid,
   };
 });
 

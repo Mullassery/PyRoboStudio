@@ -33,6 +33,8 @@ export interface CapabilitySet {
   origin: Origin;
   rosConnected: boolean;
   rosDistro?: string;
+  /** The sidecar was given no files and serves its packaged samples. */
+  sampleData?: boolean;
   capabilities: string[];
   adapterStatus: Array<{ name: string; loaded: boolean; degraded?: string[]; errors?: string[] }>;
   limits: { maxSubscriptions: number; maxBufferedMessages: number };

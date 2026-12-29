@@ -29,16 +29,17 @@ presented as measured. Honest status reporting over demo polish.
 - **Shell** — dockview workspace, layout save/restore, ⌘K command palette,
   dark/light themes, source switching (simulated ↔ sidecar) with live
   re-resolution and sidecar-lost detection.
-- **Panels (9)** — ROS graph explorer (xyflow + ELK layout, namespace
+- **Panels (10)** — ROS graph explorer (xyflow + ELK layout, namespace
   collapse, QoS edges), data inspector (bounded topic samples),
   3D world viewer (R3F + TF frame tree), terrain viewer (deck.gl H3
   confidence/conflict layers), replay timeline, charts (recharts),
   network topology (PyNetworkIntel subnet/device/service graph), mission
   timeline (manifest artifacts + causal events), track debugger
-  (identity-colored bboxes + derived SE(lifecycle) events).
+  (identity-colored bboxes + derived SE(lifecycle) events), stack overview
+  (what each package handed over, evaluation scores included).
 - **Sidecar** (FastAPI, port 8787) — recorded MCAP session serving, Foxglove
-  WS on 9887 (conformance-tested), `/repos/*` read-only adapters for six
-  PyRobo* stores, mission manifest v1 with sha256 verification, per-adapter
+  WS on 9887 (conformance-tested), `/repos/*` read-only adapters for seven
+  stores of the stack, mission manifest v1 with sha256 verification, per-adapter
   degradation in `/capabilities`.
 - **Cross-view** — selection bus with per-panel mapping tables and explicit
   "not correlated" states; shared TimeBus (mission events drive replay).
@@ -66,6 +67,24 @@ npm run dev        # http://localhost:5173, /api proxied to the sidecar
 
 Open http://localhost:5173 — the shell boots against the simulated source;
 switch to the sidecar source via ⌘K to see recorded fixture data.
+
+### Open your own data
+
+Give the sidecar the files the other packages wrote. This one opens a PyRoboSimulator recording,
+a PyRoboFrames dataset, PyRoboVision tracks and scores, PyTerrainMap regions and a SyncFleet node:
+
+```sh
+pyrobostudio-sidecar \
+  --recording run-42.mcap \
+  --dataset datasets/run-42 \
+  --tracks tracks.json \
+  --eval-report eval_report.json \
+  --terrain regions.json \
+  --syncfleet ~/fleet/syncfleet.db
+```
+
+Each one is optional. As soon as you give one, the sample data is off: what you did not give
+stays empty. `--world`, `--rosbag`, `--networkintel` and `--mission` work the same way.
 
 ## Tests
 
@@ -109,13 +128,14 @@ full phase history live in `docs/roadmap.md`.
 
 | Area | Tested | How | Not tested |
 |---|---|---|---|
-| Service behind the app (sidecar) | **Well** | 52 Python tests with real recordings and the Foxglove protocol | Long sessions; how much data per second it can send |
-| Panels, selection, time line, export | **Partly** | 37 unit tests | Every panel in a browser |
-| The whole app | **Partly** | Two browser tests: start, and losing the sidecar | Other browsers |
+| Service behind the app (sidecar) | **Well** | 67 Python tests with real recordings and the Foxglove protocol | Long sessions; how much data per second it can send |
+| Files from the other packages | **Well** | Python tests, and the hand-off check runs all seven packages on real files | Recordings of a real robot |
+| Panels, selection, time line, export | **Partly** | 41 unit tests | Every panel in a browser |
+| The whole app | **Partly** | 14 browser tests in Chromium, including losing the sidecar | Other browsers |
 | Notes shared through SyncFleet | **Partly** | Unit tests of a trial version | Two real devices |
 | Live ROS | **No** | No test | A real robot or ROS 2 machine |
 
-Last checked: 2026-12-23.
+Last checked: 2026-12-28.
 
 ## Repository layout
 

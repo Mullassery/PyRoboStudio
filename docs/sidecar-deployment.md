@@ -26,6 +26,15 @@ uv run uvicorn pyrobostudio_sidecar.server:app --port 8787
   `docs/architecture/security-model.md` §2)
 - Foxglove WS: `ws://127.0.0.1:9887` (started in the uvicorn lifespan)
 
+To serve your own files instead of the samples, use the command and see `--help`:
+
+```sh
+uv run pyrobostudio-sidecar --recording run-42.mcap --dataset datasets/run-42
+```
+
+A file that cannot be read stops the start. `/capabilities` lists the files under `sources`, and
+`sampleData` says whether the samples are served.
+
 ## Frontend
 
 ```sh
@@ -60,9 +69,8 @@ npm run typecheck && npx vitest run && npx playwright test
 - Live ROS 2 mode (subscription via a ROS 2 bridge) requires a ROS 2 distro
   install; the sidecar reports `ros-live` as `loaded: false` with an honest
   error until that environment exists.
-- If port 8787/9887 are taken, pass different ports: uvicorn `--port` for
-  HTTP; the WS port is currently fixed at 9887 in `server.py` (known
-  limitation, not hidden).
+- If port 8787/9887 are taken, pass different ports: `pyrobostudio-sidecar
+  --port 8788 --ws-port 9888`. `--ws-port 0` starts no WebSocket.
 
 ## Production hardening (not yet implemented — tracked in roadmap Phase 6+)
 

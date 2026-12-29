@@ -8,6 +8,7 @@ import { ChartsPanel } from "./charts";
 import { NetworkTopologyPanel } from "./network-topology";
 import { MissionTimelinePanel } from "./mission-timeline";
 import { TrackDebuggerPanel } from "./track-debugger";
+import { StackOverviewPanel } from "./stack-overview";
 
 export const graphExplorer: PanelPlugin = {
   id: "ros-graph-explorer",
@@ -99,8 +100,18 @@ export const trackDebugger: PanelPlugin = {
   component: TrackDebuggerPanel,
 };
 
+export const stackOverview: PanelPlugin = {
+  id: "stack-overview",
+  version: "1.0.0",
+  contractVersion: 1,
+  displayName: "Stack Overview",
+  description: "What each package of the robotics stack handed over: datasets, tracks, evaluation, fleet",
+  requiredCapabilities: [],
+  component: StackOverviewPanel,
+};
+
 export const panelRegistry: PanelRegistry = new PanelRegistry();
-for (const p of [graphExplorer, dataInspector, world3d, terrain, replay, charts, networkTopology, missionTimeline, trackDebugger]) {
+for (const p of [graphExplorer, dataInspector, world3d, terrain, replay, charts, networkTopology, missionTimeline, trackDebugger, stackOverview]) {
   panelRegistry.register(p);
 }
 

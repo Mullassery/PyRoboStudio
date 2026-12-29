@@ -7,6 +7,7 @@ import {
   MiniMap,
   ReactFlow,
   ReactFlowProvider,
+  useNodesInitialized,
   useReactFlow,
   Handle,
   Position,
@@ -301,8 +302,10 @@ function GraphExplorerInner({ ctx }: { ctx: PanelMountContextBase }) {
   const theme = useWorkspace((s) => s.theme);
   const sourceId = useWorkspace((s) => s.sourceId);
   const [nodes, setNodes, onNodesChange] = useNodesState<GraphRfNode>([]);
-  const [edges, , onEdgesChange] = useEdgesState<Edge>([]);
+  const [edges, setEdges, onEdgesChange] = useEdgesState<Edge>([]);
   const lastLayoutSig = useRef("");
+  const [layoutSig, setLayoutSig] = useState("");
+  const nodesMeasured = useNodesInitialized();
   const reactFlow = useReactFlow();
 
   useEffect(() => {
@@ -345,13 +348,25 @@ function GraphExplorerInner({ ctx }: { ctx: PanelMountContextBase }) {
       if (sig !== lastLayoutSig.current) {
         lastLayoutSig.current = sig;
         setNodes(positioned);
-        window.setTimeout(() => void reactFlow.fitView({ padding: 0.1, duration: 200 }), 50);
+        setLayoutSig(sig);
+      } else {
+        // Same layout: new rates and selection, but nodes stay where the user dragged them
+        const fresh = new Map(positioned.map((n) => [n.id, n.data]));
+        setNodes((current) => current.map((n) => ({ ...n, data: fresh.get(n.id) ?? n.data })));
       }
+      setEdges(model.edges);
     });
     return () => {
       cancelled = true;
     };
-  }, [model, setNodes]);
+  }, [model, setNodes, setEdges]);
+
+  // Fitting before the new nodes are measured can leave the graph outside the view
+  useEffect(() => {
+    if (!layoutSig || !nodesMeasured) return;
+    const timer = window.setTimeout(() => void reactFlow.fitView({ padding: 0.1, duration: 200 }), 50);
+    return () => window.clearTimeout(timer);
+  }, [layoutSig, nodesMeasured, reactFlow]);
 
   const handleClick = useCallback(
     (viewKind: GraphViewKind, id: string, label: string) => {

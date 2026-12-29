@@ -8,13 +8,14 @@ its own repo's virtualenv (the repos share no runtime dependency):
             cameras, obstacle-first; and a state-only run)
   frames    PyRoboFrames converts both recordings to LeRobot datasets
   replay    pyroboreplay ingests both; GT-vs-perception with a perfect detector
-  vision    PyRoboVision scores PyRoboFrames' GT arrays as-is (NaN = hidden),
-            builds an eval-report-v1 from the dataset's provenance, and
-            exports tracks for Studio's track debugger
-  studio    PyRoboStudio opens the recording, the PyRoboFrames dataset and the
-            PyRoboVision tracks export; all three agree on the clock
-  terrain   PyTerrainMap -> SyncFleet (real binary) with sim provenance
-  fleet     PyRoboStudio reads the resulting SyncFleet journal
+  vision    PyRoboVision opens the dataset's ground truth, scores a perfect
+            tracker per camera, builds an eval-report-v1 from the dataset's
+            provenance, and exports tracks
+  terrain   PyTerrainMap maps the robot's path and what the tracks saw, sends
+            it to SyncFleet (real binary) with sim provenance, and exports
+            terrain regions
+  studio    the PyRoboStudio sidecar serves all of the above at once: nothing
+            comes from its sample data, and all clocks agree
 
 Usage::
 
@@ -59,27 +60,20 @@ FIXTURE_DIRS = (
 
 SNIPPETS = {
     "frames": r'''
-import json, sys, numpy as np, pyarrow.parquet as pq
+import json, sys
 from pyroboframes.roboreco import convert_roboreco_mcap
 work = sys.argv[1]; out = {}
 for name in ("handoff_two_robots", "handoff_state_only"):
     ds = f"{work}/ds_{name}"
     r = convert_roboreco_mcap(f"{work}/{name}.mcap", ds, images_as_video=False)
     out[name] = {k: r[k] for k in ("frames", "robot", "features")}
-t = pq.read_table(f"{work}/ds_handoff_two_robots/data/chunk-000/file-000.parquet")
-gt = {c: np.asarray(t.column(c).to_pylist(), float) for c in t.column_names if c.startswith("annotations.gt.")}
-np.savez(f"{work}/gt.npz", **gt)
 info = json.load(open(f"{work}/ds_handoff_two_robots/meta/info.json"))
-json.dump(info["dataset_provenance_sync"], open(f"{work}/provenance.json", "w"))
-anchor = info["recording_clock"]["epoch_anchor_ns"]
-ts = np.asarray(t.column("observation.timestamp_ns").to_pylist()).ravel()
-np.save(f"{work}/wall_ns.npy", anchor + ts)
 cams = [f for f in out["handoff_two_robots"]["features"] if f.startswith("observation.images.")]
 assert out["handoff_two_robots"]["robot"] == "robot_1", out["handoff_two_robots"]["robot"]
 assert len(cams) == 2, cams
 assert out["handoff_state_only"]["frames"] == 20
 assert info["fps"] == 500.0 and info.get("robot_type"), info
-print(f"2 datasets; cameras={cams}; gt columns={len(gt)}; fps={info['fps']}")
+print(f"2 datasets; cameras={cams}; fps={info['fps']}")
 ''',
     "replay": r'''
 import sys
@@ -100,53 +94,35 @@ assert gvp["analysis"] is not None, gvp
 print(f"primary=robot_1; manifest hash matches sim; GT boxes={gvp['gt_frames_with_bbox']} analysed")
 ''',
     "vision": r'''
-import json, sys, numpy as np
-from pyrobovision.eval.mot_metrics import Tracklet, evaluate
-from pyrobovision.eval.report import build_eval_report
-work = sys.argv[1]
-z = np.load(f"{work}/gt.npz"); cols = list(z.files)
-gt = [Tracklet(c, {i: z[c][i] for i in range(len(z[c]))}) for c in cols]  # NaN rows as-is
-pred = [Tracklet("p" + c, {i: z[c][i] for i in range(len(z[c])) if not np.isnan(z[c][i]).any()}) for c in cols]
-m = evaluate(gt, pred)
-assert m["recall"] == 1.0 and m["precision"] == 1.0, m
-prov = json.load(open(f"{work}/provenance.json"))
-rep = build_eval_report(prov, {"scenario_id": prov["scenario_id"]}, {"mot": m}, [])
-assert rep["provenance"]["producer"]["repo"] == "pyrobosimulator"
+import sys
 from pyrobovision import TracksExport
-from pyrobovision.tracking.mot import Detection, MOTTracker
-wall = np.load(f"{work}/wall_ns.npy"); tracker = MOTTracker()
-export = TracksExport(clip_id=prov["scenario_id"], max_age=tracker.max_age)
-for i in range(len(wall)):
-    tracker.update([Detection(bbox=z[c][i], confidence=1.0) for c in cols if not np.isnan(z[c][i]).any()])
-    export.add_frame(tracker, timestamp_ns=int(wall[i]))
+from pyrobovision.eval.mot_metrics import evaluate
+from pyrobovision.eval.report import build_eval_report, to_json
+from pyrobovision.integrations.roboframes_dataset import GroundTruthDataset
+from pyrobovision.tracking.mot import MOTTracker
+work = sys.argv[1]
+gt = GroundTruthDataset.open(f"{work}/ds_handoff_two_robots")
+assert len(gt.cameras) == 2, gt.cameras
+scores = {}
+for camera in gt.cameras:
+    truth = gt.tracklets(camera)
+    scores[camera] = m = evaluate(truth, truth)
+    assert m["recall"] == 1.0 and m["precision"] == 1.0, (camera, m)
+report = build_eval_report(gt.provenance, gt.scenario(), {"mot": scores}, [])
+assert report["provenance"]["producer"]["repo"] == "pyrobosimulator"
+open(f"{work}/eval_report.json", "w").write(to_json(report))
+tracker = MOTTracker()
+export = TracksExport(clip_id=gt.provenance["scenario_id"], max_age=tracker.max_age)
+for i, wall_ns in enumerate(gt.wall_timestamps_ns):
+    tracker.update(gt.detections(i, gt.cameras[0]))
+    export.add_frame(tracker, timestamp_ns=int(wall_ns))
 export.write(f"{work}/tracks.json")
-print(f"perfect tracker on PyRoboFrames GT: recall={m['recall']} precision={m['precision']}; report + tracks export OK")
-''',
-    "studio": r'''
-import sys; from pathlib import Path
-from pyrobostudio_sidecar import recorded
-from pyrobostudio_sidecar.lerobot import LeRobotAdapter
-work = Path(sys.argv[1])
-s = recorded.load_session(work / "handoff_two_robots.mcap", "x")
-assert s.span()["startNs"] > 0
-types = {t["name"]: t["msgType"] for t in s.topics}
-assert types["/roboreco/world/state"] == "worldstate", types
-a = LeRobotAdapter(work / "ds_handoff_two_robots")
-assert a.provenance()["dataset_provenance_sync"]["scenario_id"] == "handoff-fixture"
-a.steps(0, 2)
-from pyrobostudio_sidecar import vision_tracks
-tr = vision_tracks.load_tracks(work / "tracks.json")
-summary = vision_tracks.summarize(tr)
-assert summary["frames"] == a.summary()["total_frames"], summary
-# one clock: recording span == dataset rows == tracks export timestamps
-first, last = tr["frames"][0]["timestampNs"], tr["frames"][-1]["timestampNs"]
-assert (first, last) == (s.span()["startNs"], s.span()["endNs"]), (first, last, s.span())
-print(f"recording topics={len(s.topics)}; dataset frames={a.summary()['total_frames']}; "
-      f"tracks={summary['totalTrackInstances']}; clocks agree")
+print(f"perfect score in {len(scores)} cameras; report + {len(gt)}-frame tracks export written")
 ''',
     "terrain": r'''
 import json, sqlite3, subprocess, sys, pathlib
-from pyterrain_map import Observation
+from pyterrain_map import (Observation, TerrainMap, export_regions,
+                          observations_from_dataset, observations_from_tracks)
 from pyterrain_map.ros.adapters.base import add_provenance_v1
 from pyterrain_map.syncfleet import SyncFleetBridge, observation_entity_id
 work, binary = pathlib.Path(sys.argv[1]), sys.argv[2]
@@ -161,18 +137,61 @@ cfg = node / "c.toml"
 cfg.write_text(f'[node]\nnode_name="handoff"\ndata_dir="{node / "data"}"\nlog_level="warn"\n[storage]\nwal_mode=true\n')
 subprocess.run([binary, "init", "--node", "handoff", "--config", str(cfg)], check=True, capture_output=True)
 SyncFleetBridge(binary=binary, config=cfg).apply_observations([sim, real])
+# the world of this scenario has no GPS: say where its origin is
+ds, origin = work / "ds_handoff_two_robots", (52.0, 13.0)
+path = observations_from_dataset(ds, origin=origin, every_s=0.01)
+seen = observations_from_tracks(work / "tracks.json", ds, origin=origin)
+assert path and seen, (len(path), len(seen))
+assert {o.robot_id for o in path + seen} == {"robot_1"}, {o.robot_id for o in path + seen}
+assert {o.get_metadata()["origin"] for o in path + seen} == {"simulation"}
+SyncFleetBridge(binary=binary, config=cfg).apply_observations(path[:1] + seen[:1])
+terrain = TerrainMap(); terrain.push_batch([sim, Observation(**real), *path, *seen])
+regions = export_regions(terrain, work / "regions.json")["regions"]
 rows = [json.loads(p) for (p,) in sqlite3.connect(node / "data" / "syncfleet.db").execute("select payload from operation_journal")]
 origins = {r.get("data_origin") for r in rows}
 assert origins == {"simulation", "real_world"}, origins
 assert any(r.get("provenance", {}).get("scenario_id") == prov["scenario_id"] for r in rows)
-print(f"{len(rows)} journal ops; sim provenance kept; sim/real ids distinct")
+print(f"path={len(path)} seen={len(seen)} -> {len(regions)} regions; {len(rows)} journal ops keep provenance")
 ''',
-    "fleet": r'''
-import sys
-from pyrobostudio_sidecar import syncfleet
-st = syncfleet.status(syncfleet.open_ro(sys.argv[1] + "/syncfleet/data/syncfleet.db"))
-assert st["journal"]["operations"] == 2, st
-print(f"fleet panel: {st['journal']['operations']} ops in dataset {st['journal']['datasets'][0]['datasetId']}")
+    "studio": r'''
+import sys; from pathlib import Path
+from fastapi.testclient import TestClient
+from pyrobostudio_sidecar.server import create_app
+from pyrobostudio_sidecar.workspace import Workspace
+work = Path(sys.argv[1])
+fleet = work / "syncfleet" / "data" / "syncfleet.db"
+regions = work / "regions.json"
+files = dict(recording=work / "handoff_two_robots.mcap", dataset=work / "ds_handoff_two_robots",
+             tracks=work / "tracks.json", eval_report=work / "eval_report.json")
+if regions.exists():
+    files.update(syncfleet=fleet, terrain=regions)
+client = TestClient(create_app(ws_port=None, workspace=Workspace(**files)))
+def get(path):
+    r = client.get(path); assert r.status_code == 200, (path, r.status_code, r.text[:200]); return r.json()
+caps = get("/capabilities")
+assert caps["sampleData"] is False and caps["origin"] == "simulated", caps
+(session,) = get("/sessions")
+assert session["provenance"]["scenario_id"] == "handoff-fixture" and session["eventCount"] > 0
+types = {t["name"]: t["msgType"] for t in get("/graph")["topics"]}
+assert types["/roboreco/world/state"] == "worldstate", types
+assert {"robot_1", "robot_2"} <= {f["frameId"] for f in get("/tf")["frames"]}
+dataset = get("/repos/lerobot/summary")
+assert dataset["provenance"]["dataset_provenance_sync"]["scenario_id"] == "handoff-fixture"
+assert get("/repos/lerobot/episodes/0/steps")
+assert get("/repos/eval-report")["scenario"]["scenario_id"] == "handoff-fixture"
+frames = get("/repos/vision-tracks/frames")
+assert len(frames) == dataset["total_frames"], (len(frames), dataset["total_frames"])
+# one clock: recording span == dataset rows == tracks export timestamps
+span = session["span"]
+assert (frames[0]["timestampNs"], frames[-1]["timestampNs"]) == (span["startNs"], span["endNs"]), span
+fleet_text = "terrain and fleet skipped"
+if regions.exists():
+    cells = get("/terrain/regions")
+    assert {c["sourceRobot"] for c in cells} == {"robot_1"}, cells
+    st = get("/repos/syncfleet/status")
+    assert st["journal"]["operations"] == 4, st
+    fleet_text = f"{len(cells)} terrain regions; {st['journal']['operations']} fleet operations"
+print(f"{len(frames)} frames on one clock; {session['eventCount']} events; {fleet_text}")
 ''',
     "session_provenance": r'''
 import json, sys
@@ -207,12 +226,15 @@ def _run(py: Path, code: str, *args: str, cwd: Path) -> tuple[bool, str]:
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--projects", type=Path, default=DEFAULT_PROJECTS)
-    ap.add_argument("--keep", type=Path, help="work directory to keep artifacts in")
+    ap.add_argument("--keep", type=Path, help="empty directory to keep artifacts in")
     ap.add_argument("--refresh-fixtures", action="store_true")
     args = ap.parse_args()
     projects = args.projects.resolve()
     work = args.keep.resolve() if args.keep else Path(tempfile.mkdtemp(prefix="handoff-"))
     work.mkdir(parents=True, exist_ok=True)
+
+    if any(work.iterdir()):
+        ap.error(f"{work} is not empty: an old run's files could pass for new ones")
 
     results: list[tuple[str, str, str]] = []
 
@@ -249,18 +271,16 @@ def main() -> int:
 
     frames_ok = step("sim -> PyRoboFrames", "frames", SNIPPETS["frames"])
     step("sim -> pyroboreplay", "replay", SNIPPETS["replay"])
-    if frames_ok:
-        step("PyRoboFrames -> PyRoboVision", "vision", SNIPPETS["vision"])
-        step("sim + PyRoboFrames + PyRoboVision -> Studio", "studio", SNIPPETS["studio"])
+    vision_ok = frames_ok and step("PyRoboFrames -> PyRoboVision", "vision", SNIPPETS["vision"])
+    if vision_ok:
+        binary = projects / "SyncFleet" / "target" / "release" / "syncfleet"
+        if binary.exists():
+            step("PyRoboFrames + PyRoboVision -> PyTerrainMap -> SyncFleet", "terrain", SNIPPETS["terrain"], str(binary))
+        else:
+            results.append(("PyTerrainMap -> SyncFleet", "SKIP", "build SyncFleet: cargo build --release"))
+        step("all of it -> PyRoboStudio", "studio", SNIPPETS["studio"])
     else:
-        results.append(("PyRoboFrames -> downstream", "SKIP", "PyRoboFrames step failed"))
-
-    binary = projects / "SyncFleet" / "target" / "release" / "syncfleet"
-    if binary.exists():
-        if step("sim provenance -> PyTerrainMap -> SyncFleet", "terrain", SNIPPETS["terrain"], str(binary)):
-            step("SyncFleet journal -> PyRoboStudio", "studio", SNIPPETS["fleet"])
-    else:
-        results.append(("PyTerrainMap -> SyncFleet", "SKIP", "build SyncFleet: cargo build --release"))
+        results.append(("PyRoboVision -> downstream", "SKIP", "an earlier step failed"))
 
     return _report(results, work)
 
